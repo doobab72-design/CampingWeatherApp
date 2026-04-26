@@ -18,11 +18,11 @@ fun localProp(key: String): String =
     localProps.getProperty(key) ?: "YOUR_${key}"
 
 android {
-    namespace = "com.golfweather"
+    namespace = "com.campingweather"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.golfweather"
+        applicationId = "com.campingweather"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
