@@ -9,6 +9,7 @@ import com.campingweather.data.model.SkyCondition
 import com.campingweather.domain.usecase.GetCampingWeatherUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,24 +42,53 @@ class WeatherViewModel @Inject constructor(
     private val _lastUpdatedAt = MutableStateFlow("")
     val lastUpdatedAt: StateFlow<String> = _lastUpdatedAt.asStateFlow()
 
-    private var hasLoaded = false
+    /** 진행 중인 fetch Job — 중복 요청 방지용 */
+    private var currentJob: Job? = null
 
-    fun loadWeather(schedule: CampingSchedule) {
-        if (hasLoaded) return
+    init {
+        // Activity-scope ViewModel이므로 앱 시작 즉시 TCP/TLS 연결 수립
+        // → 첫 날씨 요청이 17s → ~2s로 단축
+        viewModelScope.launch {
+            getCampingWeatherUseCase.warmupConnection()
+        }
+    }
+
+    /**
+     * 홈 화면에서 navigate 직전에 호출 — 화면 전환과 동시에 네트워크 요청 시작
+     * 이미 실행 중이면 무시 (중복 방지)
+     */
+    fun prefetchWeather(schedule: CampingSchedule) {
+        if (currentJob?.isActive == true) return
         fetchWeather(schedule)
     }
 
-    fun refresh(schedule: CampingSchedule) = fetchWeather(schedule)
+    /**
+     * WeatherScreen 진입 시 호출 — 이미 로딩/완료 상태면 스킵
+     */
+    fun loadWeather(schedule: CampingSchedule) {
+        if (currentJob?.isActive == true) return   // prefetch 진행 중 → 스킵
+        when (_uiState.value) {
+            is WeatherUiState.Success -> return    // 이미 성공 → 스킵
+            else -> fetchWeather(schedule)
+        }
+    }
 
-    fun retry(schedule: CampingSchedule) = fetchWeather(schedule)
+    fun refresh(schedule: CampingSchedule) {
+        currentJob?.cancel()
+        fetchWeather(schedule)
+    }
+
+    fun retry(schedule: CampingSchedule) {
+        currentJob?.cancel()
+        fetchWeather(schedule)
+    }
 
     private fun fetchWeather(schedule: CampingSchedule) {
-        viewModelScope.launch {
+        currentJob = viewModelScope.launch {
             _uiState.update { WeatherUiState.Loading }
             try {
                 when (val result = getCampingWeatherUseCase(schedule)) {
                     is GetCampingWeatherUseCase.CampingWeatherResult.Success -> {
-                        hasLoaded = true
                         _lastUpdatedAt.update {
                             LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
                         }

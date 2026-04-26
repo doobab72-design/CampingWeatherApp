@@ -8,11 +8,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.campingweather.data.model.CampingSchedule
 import com.campingweather.presentation.ui.detail.CampingSiteDetailScreen
 import com.campingweather.presentation.ui.home.HomeScreen
 import com.campingweather.presentation.ui.reservation.ReservationScreen
 import com.campingweather.presentation.ui.weather.WeatherScreen
 import com.campingweather.presentation.viewmodel.SharedCampingViewModel
+import com.campingweather.presentation.viewmodel.WeatherViewModel
 
 object Routes {
     const val HOME            = "home"
@@ -25,9 +27,13 @@ object Routes {
 fun AppNavGraph(
     navController: NavHostController = rememberNavController()
 ) {
-    // Activity 생명주기를 공유하는 SharedViewModel — 모든 화면이 같은 인스턴스 참조
     val activity = LocalContext.current as ComponentActivity
+
+    // Activity 생명주기 공유 ViewModel
     val sharedViewModel: SharedCampingViewModel = hiltViewModel(activity)
+
+    // WeatherViewModel도 Activity 스코프 — HomeScreen 버튼 탭 시 즉시 prefetch 가능
+    val weatherViewModel: WeatherViewModel = hiltViewModel(activity)
 
     NavHost(
         navController    = navController,
@@ -37,7 +43,10 @@ fun AppNavGraph(
         composable(Routes.HOME) {
             HomeScreen(
                 sharedViewModel        = sharedViewModel,
-                onNavigateToWeather    = {
+                onNavigateToWeather    = { schedule: CampingSchedule ->
+                    sharedViewModel.setSchedule(schedule)
+                    // navigate 전에 미리 네트워크 요청 시작 → 화면 전환 중에도 로딩
+                    weatherViewModel.prefetchWeather(schedule)
                     navController.navigate(Routes.WEATHER)
                 },
                 onNavigateToSiteDetail = { site ->
@@ -51,6 +60,7 @@ fun AppNavGraph(
         composable(Routes.WEATHER) {
             WeatherScreen(
                 sharedViewModel = sharedViewModel,
+                viewModel       = weatherViewModel,   // Activity-scope 인스턴스 전달
                 onBack          = { navController.popBackStack() }
             )
         }
@@ -61,7 +71,6 @@ fun AppNavGraph(
                 sharedViewModel = sharedViewModel,
                 onBack          = { navController.popBackStack() },
                 onConfirmSite   = {
-                    // 홈 화면으로 돌아가되, 중간 스택(없으면 그냥 pop)을 제거
                     navController.popBackStack(Routes.HOME, inclusive = false)
                 },
                 onReserve       = {

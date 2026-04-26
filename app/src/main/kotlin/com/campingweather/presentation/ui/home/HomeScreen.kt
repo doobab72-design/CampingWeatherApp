@@ -78,7 +78,7 @@ private val BtnGradient  = Brush.horizontalGradient(listOf(ForestDark, ForestLig
 @Composable
 fun HomeScreen(
     sharedViewModel: SharedCampingViewModel,
-    onNavigateToWeather: () -> Unit,
+    onNavigateToWeather: (com.campingweather.data.model.CampingSchedule) -> Unit,
     onNavigateToSiteDetail: (CampingSite) -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -443,8 +443,7 @@ fun HomeScreen(
                             )
                             .clickable(enabled = canGo) {
                                 val schedule = viewModel.buildCampingSchedule() ?: return@clickable
-                                sharedViewModel.setSchedule(schedule)
-                                onNavigateToWeather()
+                                onNavigateToWeather(schedule)   // schedule을 콜백으로 전달
                             },
                         contentAlignment = Alignment.Center
                     ) {

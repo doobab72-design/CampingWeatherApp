@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +29,34 @@ class WeatherRepository @Inject constructor(
         private val AM_HOURS = 6..11
         // 오후 집계 시간 범위 (12~17시)
         private val PM_HOURS = 12..17
+
+        // 메모리 캐시 TTL: 10분
+        private const val CACHE_TTL_MS = 10 * 60 * 1000L
+    }
+
+    /** 메모리 캐시: cacheKey → (저장시각, 예보 리스트) */
+    private val cache = mutableMapOf<String, Pair<Long, List<DailyWeatherForecast>>>()
+
+    /**
+     * 앱 시작 시 TCP/TLS 연결을 미리 수립 — 첫 날씨 요청을 빠르게
+     * 서울 1일 예보(최소 데이터)로 소켓만 열고 응답은 무시
+     */
+    suspend fun warmupConnection() = withContext(Dispatchers.IO) {
+        try {
+            Log.d(TAG, "TCP 워밍업 시작 →  api.open-meteo.com")
+            val fmt  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+            val today = LocalDate.now()
+            openMeteoApi.getForecast(
+                latitude  = 37.5665,       // 서울 (최소 요청)
+                longitude = 126.9780,
+                hourly    = "temperature_2m",
+                startDate = today.format(fmt),
+                endDate   = today.format(fmt)
+            )
+            Log.d(TAG, "TCP 워밍업 완료")
+        } catch (e: Exception) {
+            Log.d(TAG, "TCP 워밍업 무시: ${e.message}")
+        }
     }
 
     /**
@@ -46,18 +73,24 @@ class WeatherRepository @Inject constructor(
         endDate: LocalDate
     ): Result<List<DailyWeatherForecast>> = withContext(Dispatchers.IO) {
         runCatching {
-            val daysFromToday = ChronoUnit.DAYS.between(LocalDate.now(), endDate).toInt() + 2
-            val forecastDays  = daysFromToday.coerceIn(2, 16)
+            // ── 캐시 확인 ────────────────────────────────────────────────
+            val cacheKey = "%.4f_%.4f_%s_%s".format(latitude, longitude, startDate, endDate)
+            val cached   = cache[cacheKey]
+            if (cached != null && System.currentTimeMillis() - cached.first < CACHE_TTL_MS) {
+                Log.d(TAG, "캐시 히트: $cacheKey")
+                return@runCatching cached.second
+            }
 
-            Log.d(TAG, "캠핑 날씨 요청: lat=$latitude lon=$longitude " +
-                    "$startDate ~ $endDate (forecastDays=$forecastDays)")
+            val dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+            Log.d(TAG, "캠핑 날씨 요청: lat=$latitude lon=$longitude $startDate ~ $endDate")
 
             val response = openMeteoApi.getForecast(
-                latitude     = latitude,
-                longitude    = longitude,
-                hourly       = HOURLY_PARAMS,
-                timezone     = "Asia/Seoul",
-                forecastDays = forecastDays
+                latitude  = latitude,
+                longitude = longitude,
+                hourly    = HOURLY_PARAMS,
+                timezone  = "Asia/Seoul",
+                startDate = startDate.format(dateFmt),
+                endDate   = endDate.plusDays(1).format(dateFmt)  // 마지막 날 PM 포함
             )
 
             val hourly = response.hourly ?: error("시간별 예보 데이터가 없습니다.")
@@ -75,8 +108,10 @@ class WeatherRepository @Inject constructor(
             dateRange.map { date ->
                 val hours = byDate[date] ?: emptyList()
                 buildDailyForecast(date, hours)
-            }.also {
-                Log.d(TAG, "날씨 파싱 완료: ${it.size}일치")
+            }.also { result ->
+                Log.d(TAG, "날씨 파싱 완료: ${result.size}일치")
+                // 캐시 저장
+                cache[cacheKey] = System.currentTimeMillis() to result
             }
         }
     }

@@ -22,6 +22,9 @@ class GetCampingWeatherUseCase @Inject constructor(
         data class Error(val message: String) : CampingWeatherResult()
     }
 
+    /** 앱 시작 시 TCP 연결 사전 수립 */
+    suspend fun warmupConnection() = weatherRepository.warmupConnection()
+
     suspend operator fun invoke(schedule: CampingSchedule): CampingWeatherResult {
         if (schedule.isOutOfForecastRange) return CampingWeatherResult.OutOfRange
 

@@ -23,7 +23,7 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = HttpLoggingInterceptor.Level.NONE   // BODY → NONE: 응답 버퍼링 제거
         }
         return OkHttpClient.Builder()
             .addInterceptor(logging)

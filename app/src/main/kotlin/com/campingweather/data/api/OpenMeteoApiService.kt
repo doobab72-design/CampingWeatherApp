@@ -21,7 +21,9 @@ interface OpenMeteoApiService {
         @Query("hourly") hourly: String? = null,
         @Query("daily") daily: String? = null,
         @Query("timezone") timezone: String = "Asia/Seoul",
-        @Query("forecast_days") forecastDays: Int = 7,
+        @Query("forecast_days") forecastDays: Int? = null,
+        @Query("start_date") startDate: String? = null,
+        @Query("end_date") endDate: String? = null,
         @Query("wind_speed_unit") windSpeedUnit: String = "ms"
     ): OpenMeteoResponse
 }

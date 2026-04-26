@@ -106,9 +106,9 @@ private fun scoreLabel(score: Int): String = when {
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
 fun WeatherScreen(
-    sharedViewModel: SharedCampingViewModel,
-    onBack: () -> Unit,
-    viewModel: WeatherViewModel = hiltViewModel()
+    sharedViewModel : SharedCampingViewModel,
+    onBack          : () -> Unit,
+    viewModel       : WeatherViewModel = hiltViewModel()
 ) {
     val uiState       by viewModel.uiState.collectAsState()
     val schedule      by sharedViewModel.schedule.collectAsState()
